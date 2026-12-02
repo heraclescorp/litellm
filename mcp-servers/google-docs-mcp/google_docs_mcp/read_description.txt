@@ -1,0 +1,3 @@
+This tool retrieves a JSON representation of the Google Doc given its document ID. The JSON representation includes both the text as well as structural information about the document. Corresponds to [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) in the REST API.
+
+All document tabs are included in the response.
