@@ -12,6 +12,7 @@ mcp_servers:
     scopes:
       - search:read.public
       - search:read.users
+      - search:read.files
       - channels:read
       - channels:history
       - files:read
@@ -32,6 +33,7 @@ mcp_servers:
       - slack_send_message_draft
       - slack_schedule_message
       - slack_add_reaction
+      - slack_send_message_draft
   Figma:
     transport: http
     url: "http://127.0.0.1:3333/mcp"
@@ -45,3 +47,19 @@ mcp_servers:
       - file_content:read
     available_on_public_internet: false
     allow_all_keys: false
+  GoogleDocs:
+    transport: http
+    url: "http://127.0.0.1:8001/mcp"
+    auth_type: oauth2
+    oauth2_flow: authorization_code
+    authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent"
+    token_url: https://oauth2.googleapis.com/token
+    client_id: os.environ/GOOGLE_DOCS_CLIENT_ID
+    client_secret: os.environ/GOOGLE_DOCS_CLIENT_SECRET
+    scopes:
+      - https://www.googleapis.com/auth/documents
+    available_on_public_internet: false
+    allow_all_keys: false
+    allowed_tools:
+      - google_docs_get_document
+      - google_docs_batch_update_document
