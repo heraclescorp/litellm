@@ -6,12 +6,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const nextConfig = {
-  allowedDevOrigins: [
-    "127.0.0.1",
-    ...(process.env.VSCODE_PROXY_URI
-      ? [new URL(process.env.VSCODE_PROXY_URI.replace("{{port}}", "3000")).hostname]
-      : []),
-  ],
   output: "export",
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
