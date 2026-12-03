@@ -52,8 +52,8 @@ mcp_servers:
     oauth2_flow: authorization_code
     authorization_url: https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent
     token_url: https://oauth2.googleapis.com/token
-    client_id: os.environ/GOOGLE_DOCS_CLIENT_ID
-    client_secret: os.environ/GOOGLE_DOCS_CLIENT_SECRET
+    client_id: os.environ/GOOGLE_WORKSPACE_CLIENT_ID
+    client_secret: os.environ/GOOGLE_WORKSPACE_CLIENT_SECRET
     scopes:
       - openid
       - https://www.googleapis.com/auth/userinfo.email

@@ -118,8 +118,8 @@ def main(argv: list[str] | None = None) -> int:
                 "MCP_ENABLE_OAUTH21": "true",
                 "EXTERNAL_OAUTH21_PROVIDER": "true",
                 "WORKSPACE_MCP_STATELESS_MODE": "true",
-                "GOOGLE_OAUTH_CLIENT_ID": os.environ.get("GOOGLE_DOCS_CLIENT_ID", ""),
-                "GOOGLE_OAUTH_CLIENT_SECRET": os.environ.get("GOOGLE_DOCS_CLIENT_SECRET", ""),
+                "GOOGLE_OAUTH_CLIENT_ID": os.environ.get("GOOGLE_WORKSPACE_CLIENT_ID", ""),
+                "GOOGLE_OAUTH_CLIENT_SECRET": os.environ.get("GOOGLE_WORKSPACE_CLIENT_SECRET", ""),
             }
             children.append(subprocess.Popen([
                 sys.executable, "-m", "main", "--transport", "streamable-http", "--tools",
