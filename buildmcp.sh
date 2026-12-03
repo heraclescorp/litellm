@@ -13,6 +13,7 @@ MCP_PYTHON_TARGETS=(
 
 MCP_DIRS=(
     "$MCP_ROOT/slack-mcp"
+    "$MCP_ROOT/google-all-mcp"
     "$MCP_ROOT/figma-mcp"
 )
 
@@ -57,10 +58,22 @@ build_node_mcp() {
 build_python_mcp() {
     local mcp_dir="$1"
     local artifact_dir="$2"
+    local work_dir="$BUILD_ROOT/.$(basename "$mcp_dir")-build"
     local requirements_file="$BUILD_ROOT/$(basename "$mcp_dir")-requirements.txt"
 
+    # Build from a temporary copy so packaging never mutates the source checkout.
+    rm -rf "$work_dir"
+    mkdir -p "$work_dir"
+    (
+        set -o pipefail
+        tar --exclude='./.git' --exclude='./.venv' --exclude='./.env*' \
+            --exclude='./build' --exclude='./dist' --exclude='./*.egg-info' \
+            --exclude='./tests' --exclude='__pycache__' \
+            -C "$mcp_dir" -cf - . | tar -C "$work_dir" -xf -
+    )
+
     uv export \
-        --project "$mcp_dir" \
+        --project "$work_dir" \
         --frozen \
         --no-dev \
         --quiet \
@@ -73,7 +86,6 @@ build_python_mcp() {
         local site_packages="$artifact_dir/$target_arch/site-packages"
 
         mkdir -p "$site_packages"
-        rm -rf "$mcp_dir/build"
 
         uv pip install \
             --python-version "$MCP_PYTHON_VERSION" \
@@ -87,10 +99,11 @@ build_python_mcp() {
             --no-cache-dir \
             --no-deps \
             --target "$site_packages" \
-            "$mcp_dir"
+            "$work_dir"
     done
 
     rm "$requirements_file"
+    rm -rf "$work_dir"
 }
 
 for mcp_dir in "${MCP_DIRS[@]}"; do

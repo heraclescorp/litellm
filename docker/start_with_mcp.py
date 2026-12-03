@@ -18,6 +18,7 @@ MCP_ARTIFACT_DIR: Final = Path("/app/mcp/slack-mcp/site-packages")
 MCP_APP: Final = "slack_self_mcp.mcp_server:app"
 MCP_HOST: Final = "0.0.0.0"
 MCP_PORT: Final = "8000"
+GOOGLE_ALL_ARTIFACT_DIR: Final = Path("/app/mcp/google-all-mcp/site-packages")
 FIGMA_ARTIFACT_DIR: Final = Path("/app/mcp/figma-mcp")
 FIGMA_APP: Final = FIGMA_ARTIFACT_DIR / "dist/bin.js"
 MERGE_AND_START: Final = Path("/app/docker/merge_and_start.py")
@@ -88,6 +89,9 @@ def main(argv: list[str] | None = None) -> int:
     ):
         sys.stderr.write(f"start-with-mcp: missing Figma artifact in {FIGMA_ARTIFACT_DIR}; rebuild the image\n")
         return 1
+    if not GOOGLE_ALL_ARTIFACT_DIR.is_dir():
+        sys.stderr.write(f"start-with-mcp: missing Google Workspace artifact in {GOOGLE_ALL_ARTIFACT_DIR}; rebuild the image\n")
+        return 1
 
     children: Final[list[subprocess.Popen[bytes]]] = []
     signals: Final[list[int]] = []
@@ -104,6 +108,23 @@ def main(argv: list[str] | None = None) -> int:
             mcp_server: Final = start_mcp_server()
             if mcp_server is not None:
                 children.append(mcp_server)
+        if not signals:
+            google_all_env: Final = {
+                **os.environ,
+                "PYTHONPATH": str(GOOGLE_ALL_ARTIFACT_DIR),
+                "WORKSPACE_MCP_HOST": "127.0.0.1",
+                "PORT": "8001",
+                "WORKSPACE_MCP_PORT": "8001",
+                "MCP_ENABLE_OAUTH21": "true",
+                "EXTERNAL_OAUTH21_PROVIDER": "true",
+                "WORKSPACE_MCP_STATELESS_MODE": "true",
+                "GOOGLE_OAUTH_CLIENT_ID": os.environ.get("GOOGLE_DOCS_CLIENT_ID", ""),
+                "GOOGLE_OAUTH_CLIENT_SECRET": os.environ.get("GOOGLE_DOCS_CLIENT_SECRET", ""),
+            }
+            children.append(subprocess.Popen([
+                sys.executable, "-m", "main", "--transport", "streamable-http", "--tools",
+                "gmail", "drive", "calendar", "docs", "sheets", "forms", "slides", "tasks",
+            ], env=google_all_env, cwd=GOOGLE_ALL_ARTIFACT_DIR))
         if not signals:
             figma_env: Final = {
                 key: value for key, value in os.environ.items()

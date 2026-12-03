@@ -45,3 +45,36 @@ mcp_servers:
       - file_content:read
     available_on_public_internet: false
     allow_all_keys: false
+  GoogleWorkspace:
+    transport: http
+    url: "http://127.0.0.1:8001/mcp"
+    auth_type: oauth2
+    oauth2_flow: authorization_code
+    authorization_url: https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent
+    token_url: https://oauth2.googleapis.com/token
+    client_id: os.environ/GOOGLE_DOCS_CLIENT_ID
+    client_secret: os.environ/GOOGLE_DOCS_CLIENT_SECRET
+    scopes:
+      - openid
+      - https://www.googleapis.com/auth/userinfo.email
+      - https://www.googleapis.com/auth/calendar
+      - https://www.googleapis.com/auth/calendar.readonly
+      - https://www.googleapis.com/auth/calendar.events
+      - https://www.googleapis.com/auth/drive
+      - https://www.googleapis.com/auth/drive.readonly
+      - https://www.googleapis.com/auth/drive.file
+      - https://www.googleapis.com/auth/documents
+      - https://www.googleapis.com/auth/documents.readonly
+      - https://www.googleapis.com/auth/gmail.readonly
+      - https://www.googleapis.com/auth/gmail.compose
+      - https://www.googleapis.com/auth/spreadsheets
+      - https://www.googleapis.com/auth/spreadsheets.readonly
+      - https://www.googleapis.com/auth/forms.body
+      - https://www.googleapis.com/auth/forms.body.readonly
+      - https://www.googleapis.com/auth/forms.responses.readonly
+      - https://www.googleapis.com/auth/presentations
+      - https://www.googleapis.com/auth/presentations.readonly
+      - https://www.googleapis.com/auth/tasks
+      - https://www.googleapis.com/auth/tasks.readonly
+    available_on_public_internet: false
+    allow_all_keys: true
