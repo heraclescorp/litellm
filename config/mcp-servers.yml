@@ -12,6 +12,7 @@ mcp_servers:
     scopes:
       - search:read.public
       - search:read.users
+      - search:read.files
       - channels:read
       - channels:history
       - files:read
@@ -32,6 +33,7 @@ mcp_servers:
       - slack_send_message_draft
       - slack_schedule_message
       - slack_add_reaction
+      - slack_send_message_draft
   Figma:
     transport: http
     url: "http://127.0.0.1:3333/mcp"
