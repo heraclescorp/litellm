@@ -3,7 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import threading
 
+import fastmcp
 import pytest
+from key_value.aio.stores.memory import MemoryStore
 
 import auth.external_oauth_provider as provider_module
 from auth.external_oauth_provider import (
@@ -461,5 +463,32 @@ async def test_invalid_identity_is_not_cached(monkeypatch):
         result = await provider.verify_token("ya29.retry")
         assert result is not None
         assert result.sub == "user-id"
+    finally:
+        provider.close()
+
+
+def test_external_provider_does_not_create_default_disk_storage(monkeypatch, tmp_path):
+    storage_home = tmp_path / "not-a-directory"
+    storage_home.write_text("read-only runtime home")
+    monkeypatch.setattr(fastmcp.settings, "home", storage_home)
+
+    provider = _make_provider()
+    try:
+        assert isinstance(provider._client_storage, MemoryStore)
+        assert storage_home.read_text() == "read-only runtime home"
+    finally:
+        provider.close()
+
+
+def test_external_provider_preserves_explicit_client_storage():
+    storage = MemoryStore()
+    provider = ExternalOAuthProvider(
+        client_id="test-client",
+        client_secret="test-client-secret",
+        base_url="https://workspace-mcp.example.test",
+        client_storage=storage,
+    )
+    try:
+        assert provider._client_storage is storage
     finally:
         provider.close()
