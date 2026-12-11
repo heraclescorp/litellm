@@ -21,6 +21,7 @@ from starlette.routing import Route
 from fastmcp.server.auth.providers.google import GoogleProvider
 from fastmcp.server.auth import AccessToken
 from google.oauth2.credentials import Credentials
+from key_value.aio.stores.memory import MemoryStore
 
 from auth.oauth_types import WorkspaceAccessToken
 
@@ -155,6 +156,8 @@ class ExternalOAuthProvider(GoogleProvider):
         self._resource_server_url = resource_server_url
         if resource_server_url and "resource_base_url" not in kwargs:
             kwargs["resource_base_url"] = resource_server_url
+        if kwargs.get("client_storage") is None:
+            kwargs["client_storage"] = MemoryStore()
         super().__init__(client_id=client_id, client_secret=client_secret, **kwargs)
         # Store credentials as they're not exposed by parent class
         self._client_id = client_id
