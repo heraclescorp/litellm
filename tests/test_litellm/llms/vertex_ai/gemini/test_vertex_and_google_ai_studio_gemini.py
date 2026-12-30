@@ -2277,8 +2277,17 @@ def test_is_gemini_3_or_newer():
     assert VertexGeminiConfig._is_gemini_3_or_newer("gemini-1.5-pro") == False
     assert VertexGeminiConfig._is_gemini_3_or_newer("gemini-pro") == False
 
-    # Edge cases: empty name, fine-tuned endpoint ids, Gemma
-    for other_model in ("", "1234567890", "gemini/1234567890", "gemini/my-tuned-model", "gemma-3-27b-it"):
+    # Edge cases: empty name, fine-tuned endpoint ids, older versions behind a product name, non-Gemini models
+    for other_model in (
+        "",
+        "1234567890",
+        "gemini/my-tuned-model",
+        "gemini-live-2.5-flash-native-audio",
+        "gemini-robotics-er-1.5-preview",
+        "gemini-embedding-001",
+        "gemma-3-27b-it",
+        "claude-opus-4-5",
+    ):
         assert VertexGeminiConfig._is_gemini_3_or_newer(other_model) is False
 
 

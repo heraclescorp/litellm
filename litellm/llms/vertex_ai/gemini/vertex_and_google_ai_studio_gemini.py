@@ -275,18 +275,9 @@ class VertexGeminiConfig(VertexAIBaseConfig, BaseConfig):
     @staticmethod
     def _is_gemini_3_or_newer(model: str) -> bool:
         """
-        Check if the model is Gemini 3 or newer.
+        Check if the model is Gemini 3 or newer, including the unnumbered gemini-helium.
         """
-        model_name: Final = model.split("/")[-1].lower()
-        is_vertex_fine_tuned_model: Final = model_name.isdigit() or (
-            model.startswith("gemini/") and not model_name.startswith("gemini-")
-        )
-        if not model_name or is_vertex_fine_tuned_model or model_name.startswith("gemma-"):
-            return False
-        # Pre-Gemini 3 models: gemini-1.x, gemini-2.x, gemini-pro, gemini-flash, gemini-exp
-        if re.match(r"^gemini-(?:[12](?:\.\d+)?|exp|(?:pro|flash)(?!-(?:lite-)?latest$))(?:-|$)", model_name):
-            return False
-        return True
+        return re.search(r"gemini-(?:[3-9]|helium)", model) is not None
 
     @staticmethod
     def _forward_gemini_function_call_id(model: str) -> bool:
