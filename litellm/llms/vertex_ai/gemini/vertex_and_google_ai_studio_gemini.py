@@ -78,6 +78,7 @@ from litellm.types.utils import (
 from litellm.utils import (
     CustomStreamWrapper,
     ModelResponse,
+    _is_explicitly_disabled_factory,
     _supports_factory,
     is_base64_encoded,
     supports_reasoning,
@@ -112,13 +113,13 @@ else:
 SUPPORTED_REASONING_EFFORTS: Final = ("minimal", "low", "medium", "high", "none", "disable")
 
 
-def _unsupported_reasoning_effort(reasoning_effort: str) -> UnsupportedParamsError:
+def _unsupported_reasoning_effort(
+    reasoning_effort: str, supported_efforts: tuple[str, ...] = SUPPORTED_REASONING_EFFORTS
+) -> UnsupportedParamsError:
     return UnsupportedParamsError(
         message=(
             f"Invalid `reasoning_effort`: {reasoning_effort!r}. "
-            f"Must be one of: {', '.join(repr(effort) for effort in SUPPORTED_REASONING_EFFORTS)}. "
-            "To drop this param, set `litellm.drop_params = True` or pass in `(.., drop_params=True)` "
-            "in the request - https://docs.litellm.ai/docs/completion/drop_params"
+            f"Must be one of: {', '.join(repr(effort) for effort in supported_efforts)}."
         ),
         status_code=400,
     )
@@ -857,6 +858,20 @@ class VertexGeminiConfig(VertexAIBaseConfig, BaseConfig):
         )
 
     @staticmethod
+    def _supports_minimal_thinking_level(model: str) -> bool:
+        providers: Final = ("gemini", "vertex_ai")
+        key: Final = "supports_minimal_reasoning_effort"
+        if any(
+            _is_explicitly_disabled_factory(model=model, custom_llm_provider=provider, key=key)
+            for provider in providers
+        ):
+            return False
+        is_gemini_3_flash: Final = "gemini-3" in model.lower() and "flash" in model.lower()
+        return is_gemini_3_flash or any(
+            _supports_factory(model=model, custom_llm_provider=provider, key=key) for provider in providers
+        )
+
+    @staticmethod
     def _map_reasoning_effort_to_thinking_level(
         reasoning_effort: str,
         model: str | None = None,
@@ -870,37 +885,27 @@ class VertexGeminiConfig(VertexAIBaseConfig, BaseConfig):
         Returns:
             GeminiThinkingConfig with thinkingLevel and includeThoughts
         """
-        # Check if this is gemini-3-flash which supports MINIMAL thinking level
-        # Covers gemini-3-flash, gemini-3-flash-preview, gemini-3.1-flash, gemini-3.1-flash-lite-preview,
-        # gemini-3.5-flash, and any future 3.x-flash variants.
-        is_gemini3flash: Final = model and ("flash" in model.lower() and "gemini-3" in model.lower())
-        if reasoning_effort == "minimal":
-            if is_gemini3flash:
-                return {"thinkingLevel": "minimal", "includeThoughts": True}
-            else:
-                return {"thinkingLevel": "low", "includeThoughts": True}
+        if reasoning_effort in ("minimal", "none", "disable"):
+            # Gemini 3+ has no "off" level, so none and disable use the lowest level the model accepts.
+            supports_minimal: Final = model is not None and VertexGeminiConfig._supports_minimal_thinking_level(model)
+            return {
+                "thinkingLevel": "minimal" if supports_minimal else "low",
+                "includeThoughts": reasoning_effort == "minimal",
+            }
         elif reasoning_effort == "low":
             return {"thinkingLevel": "low", "includeThoughts": True}
         elif reasoning_effort == "medium":
             return {"thinkingLevel": "medium", "includeThoughts": True}
         elif reasoning_effort == "high":
             return {"thinkingLevel": "high", "includeThoughts": True}
-        elif reasoning_effort == "xhigh" and model and VertexGeminiConfig._supports_xhigh_thinking_level(model):
+
+        supports_xhigh: Final = model is not None and VertexGeminiConfig._supports_xhigh_thinking_level(model)
+        if reasoning_effort == "xhigh" and supports_xhigh:
             return {"thinkingLevel": "xhigh", "includeThoughts": True}
-        elif reasoning_effort == "disable":
-            # Gemini 3 cannot fully disable thinking, so we use "minimal" for gemini-3-flash-preview, "low" for others
-            if is_gemini3flash:
-                return {"thinkingLevel": "minimal", "includeThoughts": False}
-            else:
-                return {"thinkingLevel": "low", "includeThoughts": False}
-        elif reasoning_effort == "none":
-            # For gemini-3-flash-preview, use "minimal" instead of "low"
-            if is_gemini3flash:
-                return {"thinkingLevel": "minimal", "includeThoughts": False}
-            else:
-                return {"thinkingLevel": "low", "includeThoughts": False}
-        else:
-            raise _unsupported_reasoning_effort(reasoning_effort)
+        raise _unsupported_reasoning_effort(
+            reasoning_effort,
+            (*SUPPORTED_REASONING_EFFORTS, "xhigh") if supports_xhigh else SUPPORTED_REASONING_EFFORTS,
+        )
 
     @staticmethod
     def _is_thinking_budget_zero(thinking_budget: int | None) -> bool:
@@ -959,14 +964,15 @@ class VertexGeminiConfig(VertexAIBaseConfig, BaseConfig):
         # For Gemini 3+ models, use thinkingLevel instead of thinkingBudget
         if model and VertexGeminiConfig._is_gemini_3_or_newer(model):
             if thinking_enabled:
-                if thinking_budget is None or thinking_budget == 0:
+                if thinking_budget == 0:
                     params["includeThoughts"] = False
                 else:
                     params["includeThoughts"] = True
                     # Follow provider defaults unless explicitly opted into legacy behavior.
                     if litellm.enable_gemini_default_thinking_level_low is True:
-                        is_gemini3flash: Final = "gemini-3" in model.lower() and "flash" in model.lower()
-                        params["thinkingLevel"] = "minimal" if is_gemini3flash else "low"
+                        params["thinkingLevel"] = (
+                            "minimal" if VertexGeminiConfig._supports_minimal_thinking_level(model) else "low"
+                        )
             else:
                 # Thinking disabled
                 params["includeThoughts"] = False

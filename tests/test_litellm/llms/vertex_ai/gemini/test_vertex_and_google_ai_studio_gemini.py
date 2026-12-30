@@ -5559,13 +5559,15 @@ def _gemini_reasoning_model_info(**flags: bool) -> dict:
 
 @pytest.fixture
 def gemini_4_cost_map(monkeypatch):
-    """Neon supports xhigh and Carbon does not, as in the hosted cost map the proxy loads at startup."""
-    monkeypatch.setitem(
-        litellm.model_cost,
-        "gemini/gemini-4-neon",
-        _gemini_reasoning_model_info(supports_xhigh_reasoning_effort=True),
-    )
-    monkeypatch.setitem(litellm.model_cost, "gemini/gemini-4-carbon", _gemini_reasoning_model_info())
+    """Effort flags as in the hosted cost map the proxy loads at startup."""
+    effort_flags = {
+        "gemini-4-neon": {"supports_xhigh_reasoning_effort": True, "supports_minimal_reasoning_effort": False},
+        "gemini-4-carbon": {"supports_minimal_reasoning_effort": False},
+        "gemini-helium": {"supports_xhigh_reasoning_effort": True, "supports_minimal_reasoning_effort": True},
+        "gemini-3.8-flash": {"supports_minimal_reasoning_effort": False},
+    }
+    for model, flags in effort_flags.items():
+        monkeypatch.setitem(litellm.model_cost, f"gemini/{model}", _gemini_reasoning_model_info(**flags))
     litellm.utils._invalidate_model_cost_lowercase_map()
     yield
     monkeypatch.undo()
@@ -5573,10 +5575,23 @@ def gemini_4_cost_map(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "reasoning_effort, thinking_level",
-    [("low", "low"), ("medium", "medium"), ("high", "high"), ("xhigh", "xhigh")],
+    "model, params, thinking_config",
+    [
+        ("gemini-4-neon", {"reasoning_effort": "low"}, {"thinkingLevel": "low", "includeThoughts": True}),
+        ("gemini-4-neon", {"reasoning_effort": "medium"}, {"thinkingLevel": "medium", "includeThoughts": True}),
+        ("gemini-4-neon", {"reasoning_effort": "high"}, {"thinkingLevel": "high", "includeThoughts": True}),
+        ("gemini-4-neon", {"reasoning_effort": "xhigh"}, {"thinkingLevel": "xhigh", "includeThoughts": True}),
+        ("gemini-4-neon", {"reasoning_effort": "none"}, {"thinkingLevel": "low", "includeThoughts": False}),
+        ("gemini-helium", {"reasoning_effort": "minimal"}, {"thinkingLevel": "minimal", "includeThoughts": True}),
+        ("gemini-helium", {"reasoning_effort": "none"}, {"thinkingLevel": "minimal", "includeThoughts": False}),
+        ("gemini-helium", {"reasoning_effort": "disable"}, {"thinkingLevel": "minimal", "includeThoughts": False}),
+        ("gemini-3.8-flash", {"reasoning_effort": "minimal"}, {"thinkingLevel": "low", "includeThoughts": True}),
+        ("gemini-3.8-flash", {"reasoning_effort": "none"}, {"thinkingLevel": "low", "includeThoughts": False}),
+        ("gemini-4-neon", {"thinking": {"type": "enabled"}}, {"includeThoughts": True}),
+        ("gemini-4-neon", {"thinking": {"type": "enabled", "budget_tokens": 0}}, {"includeThoughts": False}),
+    ],
 )
-def test_gemini_4_request_sends_thinking_level(gemini_4_cost_map, reasoning_effort, thinking_level):
+def test_thinking_config_sent_to_gemini(gemini_4_cost_map, model, params, thinking_config):
     from litellm.llms.custom_httpx.http_handler import HTTPHandler
 
     client = HTTPHandler()
@@ -5590,28 +5605,25 @@ def test_gemini_4_request_sends_thinking_level(gemini_4_cost_map, reasoning_effo
     )
     with patch.object(client, "post", return_value=provider_response) as mock_post:
         completion(
-            model="gemini/gemini-4-neon",
+            model=f"gemini/{model}",
             messages=[{"role": "user", "content": "hi"}],
-            reasoning_effort=reasoning_effort,
             api_key="test-key",
             client=client,
+            **params,
         )
 
-    assert mock_post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"] == {
-        "thinkingLevel": thinking_level,
-        "includeThoughts": True,
-    }
+    assert mock_post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"] == thinking_config
 
 
 @pytest.mark.parametrize(
-    "model, reasoning_effort",
+    "model, reasoning_effort, lists_xhigh",
     [
-        ("gemini/gemini-4-carbon", "xhigh"),
-        ("gemini/gemini-4-neon", "banana"),
-        ("gemini/gemini-2.5-flash", "xhigh"),
+        ("gemini/gemini-4-carbon", "xhigh", False),
+        ("gemini/gemini-4-neon", "banana", True),
+        ("gemini/gemini-2.5-flash", "xhigh", False),
     ],
 )
-def test_unsupported_reasoning_effort_is_a_400(gemini_4_cost_map, model, reasoning_effort):
+def test_unsupported_reasoning_effort_is_a_400(gemini_4_cost_map, model, reasoning_effort, lists_xhigh):
     """A bare ValueError here reaches clients as a retryable 500."""
     with pytest.raises(litellm.BadRequestError) as exc_info:
         completion(
@@ -5622,7 +5634,9 @@ def test_unsupported_reasoning_effort_is_a_400(gemini_4_cost_map, model, reasoni
         )
 
     assert exc_info.value.status_code == 400
-    assert reasoning_effort in str(exc_info.value)
+    rejected, accepted = str(exc_info.value).split("Must be one of:")
+    assert reasoning_effort in rejected
+    assert ("'xhigh'" in accepted) is lists_xhigh
 
 
 def test_accumulated_json_skips_non_dict_leading_value():
